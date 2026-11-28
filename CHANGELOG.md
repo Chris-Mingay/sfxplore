@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.3.0
+
+- Create loops from library sounds in the Sound Looper. Preview from any point on the waveform and adjust the trim points, crossfade length, and easing during playback.
+- Choose where the exported loop starts and save one full cycle as WAV or OGG.
 - License SFXplore under MIT, copyright 2026 Chris Mingay, and include the license in desktop release packages and itch.io listing copy.
 
 - Fix itch publishing access to tested draft-release assets by granting the production job the required GitHub contents permission.
