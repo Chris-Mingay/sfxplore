@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.3.5
+
+- Retry transient failures when fetching Godot export templates, including timeouts on the initial archive size request. Interrupted downloads retry the affected byte range, and failed extractions preserve the previous template.
+
 ## 0.3.4
 
 - Wait for the Sound Looper waveform to finish laying out before the CI smoke test clicks it.
