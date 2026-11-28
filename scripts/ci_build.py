@@ -5,7 +5,7 @@ import platform
 import shutil
 import subprocess
 import sys
-import urllib.request
+import tempfile
 import zipfile
 
 from bundle_audio_tools import bundle
@@ -45,7 +45,11 @@ def main():
     work.mkdir(exist_ok=True)
     archive = work / FILENAME
     if not archive.exists():
-        urllib.request.urlretrieve(f"https://godot-releases.nbg1.your-objectstorage.com/{VERSION}/{FILENAME}", archive)
+        with tempfile.TemporaryDirectory(dir=work) as staging:
+            download = pathlib.Path(staging) / FILENAME
+            call("curl", "--fail", "--location", "--retry", "4", "--connect-timeout", "30",
+                 "--output", download, f"https://godot-releases.nbg1.your-objectstorage.com/{VERSION}/{FILENAME}")
+            download.replace(archive)
     editor = work / "editor"
     editor.mkdir(exist_ok=True)
     with zipfile.ZipFile(archive) as editor_zip:
@@ -91,7 +95,13 @@ def main():
     shutil.copy2(ROOT / "LICENSE", output)
     executable = package_root / "SFXplore" if MAC else destination
     executable.chmod(0o755)
-    call(executable, "--headless", "--", "--smoke-test", "--exercise-tag-filter", "--exercise-zoom", "--exercise-folders", "--exercise-ui", "--exercise-library-export", f"--data-dir={ROOT / 'artifacts' / 'demo-profile'}")
+    log = ROOT / "artifacts" / "packaged-smoke.log"
+    try:
+        call(executable, "--headless", "--log-file", log, "--", "--smoke-test", "--exercise-tag-filter", "--exercise-zoom", "--exercise-folders", "--exercise-ui", "--exercise-library-export", f"--data-dir={ROOT / 'artifacts' / 'demo-profile'}")
+    except subprocess.CalledProcessError:
+        if log.is_file():
+            print(log.read_text(encoding="utf-8", errors="replace"), flush=True)
+        raise
     print(f"Verified package: {output}")
     print(f"Release archive: {package_release(output, RID)}")
 

@@ -793,8 +793,12 @@ public partial class Main : Control
         VerifyFileManagerAction(file.Entry.Sound!.FullPath, false); _fileMenu.Hide();
         await Preview(file.Entry.Sound!); Check(_previewSource != null, "preview decoding"); StopPreview();
         await OpenSoundLooper(file.Entry.Sound!.FullPath);
-        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         var lane = _loopLane;
+        // Container layout can take several frames after opening the tray in an exported build.
+        var layoutWait = System.Diagnostics.Stopwatch.StartNew();
+        while (lane.Size.X <= 36 && layoutWait.Elapsed < TimeSpan.FromSeconds(5))
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Check(lane.Size.X > 36, $"waveform layout did not produce a drawable width (size={lane.Size})");
         void DragLoopPoint(Vector2 from, Vector2 to)
         {
             lane._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = from });

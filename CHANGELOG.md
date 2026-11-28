@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.3.4
+
+- Wait for the Sound Looper waveform to finish laying out before the CI smoke test clicks it.
+- Retry transient Godot editor download failures and cache the archive only after the transfer succeeds.
+- Print the packaged app's Godot log in CI when its smoke test fails.
+
 ## 0.3.3
 
 - Show the Sound Looper playhead at the clicked frame immediately, even while the audio buffer is starting up.
