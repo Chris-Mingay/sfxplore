@@ -10,12 +10,10 @@ config_version=5
 
 [application]
 
-config/version="0.2.5"
-
 config/name="SFXplore"
+config/version="0.2.5"
 run/main_scene="res://Main.tscn"
 config/use_custom_user_dir=true
-; Preserve the existing catalog, mixes and settings after the display-name correction.
 config/custom_user_dir_name="SoundShelf"
 config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
 

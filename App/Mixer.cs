@@ -464,6 +464,7 @@ public partial class Main
             StopMix(false); Status("Add an available, unmuted track to play the mix.");
             return;
         }
+        StopLoopPlayback();
         StopPreview();
         int version = ++_playVersion;
         _play.Text = "Preparing…";

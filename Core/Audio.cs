@@ -29,6 +29,7 @@ public sealed unsafe class PcmSource : IDisposable
     {
         lock (_peakLock)
         {
+        ObjectDisposedException.ThrowIf(_pointer == null, this);
         string cache = _path + $".peaks-{buckets}";
         if (File.Exists(cache)) { var bytes = File.ReadAllBytes(cache); if (bytes.Length == buckets * 4) { var cached = new float[buckets]; Buffer.BlockCopy(bytes, 0, cached, 0, bytes.Length); return cached; } }
         var result = new float[buckets];
@@ -118,33 +119,51 @@ public sealed class AudioLibrary : IDisposable
     {
         if (!snapshot.AudibleClips.Any(t => t.Duration > 0)) throw new InvalidOperationException("Add an unmuted sound before exporting.");
         if (snapshot.AudibleClips.Any(t => !File.Exists(t.SourcePath))) throw new IOException("Resolve, remove, or mute the unavailable tracks before exporting.");
+        string full = CheckedDestination(destination, snapshot.Clips.Select(clip => clip.SourcePath));
+        var sources = await PrepareAsync(snapshot, cancel).ConfigureAwait(false);
+        var renderer = new MixRenderer(snapshot, sources);
+        await EncodeAsync(full, ogg, (long)Math.Ceiling(snapshot.Duration * PcmSource.SampleRate), renderer.Render, progress, cancel, overwrite).ConfigureAwait(false);
+    }
+    public Task ExportLoopAsync(SoundLoop loop, string sourcePath, string destination, bool ogg, CancellationToken cancel, bool overwrite = false)
+    {
+        string full = CheckedDestination(destination, new[] { sourcePath });
+        return EncodeAsync(full, ogg, loop.Frames, loop.Render, null, cancel, overwrite, loopExport: true);
+    }
+    private static string CheckedDestination(string destination, IEnumerable<string> sourcePaths)
+    {
         string full = Path.Combine(Paths.CanonicalDirectory(Path.GetDirectoryName(Path.GetFullPath(destination))!), Path.GetFileName(destination));
         if (File.Exists(full)) full = new FileInfo(full).ResolveLinkTarget(true)?.FullName ?? full;
-        foreach (var track in snapshot.Clips)
+        foreach (string path in sourcePaths)
         {
-            if (!Directory.Exists(Path.GetDirectoryName(track.SourcePath))) continue;
-            string source = Path.Combine(Paths.CanonicalDirectory(Path.GetDirectoryName(track.SourcePath)!), Path.GetFileName(track.SourcePath));
+            if (!Directory.Exists(Path.GetDirectoryName(path))) continue;
+            string source = Path.Combine(Paths.CanonicalDirectory(Path.GetDirectoryName(path)!), Path.GetFileName(path));
             if (File.Exists(source)) source = new FileInfo(source).ResolveLinkTarget(true)?.FullName ?? source;
             if (string.Equals(source, full, Paths.Comparison)) throw new IOException("An export cannot overwrite a source sound.");
         }
-        var sources = await PrepareAsync(snapshot, cancel).ConfigureAwait(false);
+        return full;
+    }
+    private async Task EncodeAsync(string full, bool ogg, long total, Action<long, int, float[]> render, IProgress<double>? progress, CancellationToken cancel, bool overwrite, bool loopExport = false)
+    {
         string temp = Path.Combine(Path.GetDirectoryName(full)!, ".soundshelf-" + Guid.NewGuid() + ".tmp");
         try
         {
             // Float samples preserve mix precision; normalize old FFmpeg's extensible header below.
-            using var p = Start(Ffmpeg, new[] { "-v", "error", "-y", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "pipe:0", "-c:a", ogg ? "libvorbis" : "pcm_f32le", ogg ? "-q:a" : "-rf64", ogg ? "6" : "auto", "-f", ogg ? "ogg" : "wav", temp }, true);
+            var args = new List<string> { "-v", "error", "-y", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "pipe:0", "-c:a", ogg ? "libvorbis" : "pcm_f32le", ogg ? "-q:a" : "-rf64", ogg ? "6" : "auto" };
+            // Give the Vorbis priming packet its own page so even short loops decode to their exact length.
+            if (ogg && loopExport) args.AddRange(new[] { "-page_duration", "1" });
+            args.AddRange(new[] { "-f", ogg ? "ogg" : "wav", temp });
+            using var p = Start(Ffmpeg, args, true);
             using var reg = cancel.Register(() => Kill(p));
             var errors = p.StandardError.ReadToEndAsync(); var output = p.StandardOutput.ReadToEndAsync();
             try
             {
                 await Task.Run(async () =>
                 {
-                    var kernel = new MixRenderer(snapshot, sources); long total = (long)Math.Ceiling(snapshot.Duration * PcmSource.SampleRate);
                     var buffer = new float[2048 * 2]; var bytes = new byte[buffer.Length * sizeof(float)];
                     for (long start = 0; start < total; start += 2048)
                     {
                         cancel.ThrowIfCancellationRequested(); int count = (int)Math.Min(2048, total - start);
-                        kernel.Render(start, count, buffer); Buffer.BlockCopy(buffer, 0, bytes, 0, count * 8);
+                        render(start, count, buffer); Buffer.BlockCopy(buffer, 0, bytes, 0, count * 8);
                         await p.StandardInput.BaseStream.WriteAsync(bytes.AsMemory(0, count * 8), cancel).ConfigureAwait(false);
                         if (start % (2048 * 24) == 0) progress?.Report(start / (double)total);
                     }

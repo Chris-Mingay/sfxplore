@@ -113,7 +113,7 @@ public partial class Main
     private void ProcessMixerInteraction(double delta)
     {
         var viewport = GetViewport();
-        bool dragging = viewport.GuiIsDragging() && CanDropMixSound(viewport.GuiGetDragData());
+        bool dragging = !_looperPanel.Visible && viewport.GuiIsDragging() && CanDropMixSound(viewport.GuiGetDragData());
         if (dragging && !_mixDragging)
         {
             _mixDragging = true; _dropAccepted = false; _dragSourceDuration = null; _dragGeneration++;

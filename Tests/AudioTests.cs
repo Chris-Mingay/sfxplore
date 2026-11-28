@@ -5,7 +5,7 @@ namespace SoundShelf.Tests;
 
 public class AudioTests
 {
-    private static string Tools => Environment.GetEnvironmentVariable("SOUNDSHELF_AUDIO_TOOLS") ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../tools/ffmpeg", AudioLibrary.RuntimeId));
+    internal static string Tools => Environment.GetEnvironmentVariable("SOUNDSHELF_AUDIO_TOOLS") ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../tools/ffmpeg", AudioLibrary.RuntimeId));
     internal static void WriteWave(string path, double seconds, double frequency = 440, int sampleRate = 48000)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!); int frames = (int)(sampleRate * seconds);

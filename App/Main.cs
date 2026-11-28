@@ -86,6 +86,7 @@ public partial class Main : Control
         header.AddChild(Skin.Label("◈  SFXplore", 20, Skin.Accent));
         header.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         header.AddChild(Skin.Button("Tags", () => ShowTags(null)));
+        header.AddChild(Skin.Button("Sound Looper", ToggleLooperTray));
         header.AddChild(Skin.Button("Mix drawer", () => _mixPanel.Visible = !_mixPanel.Visible));
         header.AddChild(Skin.Button("About", () => Message("SFXplore", $"SFXplore {System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Main).Assembly)?.InformationalVersion} · Godot 4.7.2 .NET\n\nBrowse, tag, preview and mix your sound collection.\nYour original files are never modified.\n\nSpace: play/pause mix · Ctrl+Z: undo · Ctrl+Shift+Z: redo\nClick the timeline ruler to seek.\n\nBuilt with Godot, SQLite and FFmpeg. See THIRD_PARTY_NOTICES.md for dependencies.")));
         _outerSplit = new HSplitContainer { SizeFlagsVertical = SizeFlags.ExpandFill, SplitOffsets = new int[] { 255 } }; root.AddChild(_outerSplit);
@@ -129,6 +130,7 @@ public partial class Main : Control
         _resultsLabel = Skin.Label("", 12, Skin.Muted); preview.AddChild(_resultsLabel);
         _previewPlayer = new AudioStreamPlayer(); AddChild(_previewPlayer);
         BuildMixer();
+        BuildLooperTray();
         BuildMixWorkspace();
         var status = new HBoxContainer(); root.AddChild(status); _status = Skin.Label("Ready · Add a folder to begin", 12, Skin.Muted); _status.SizeFlagsHorizontal = SizeFlags.ExpandFill; _status.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; status.AddChild(_status);
         _cancelOperation = Skin.Button("Cancel operation", CancelOperation);
@@ -142,6 +144,7 @@ public partial class Main : Control
             if (id == 0) ShowTags(_contextSound);
             else if (id == 1) _ = Guard(() => AddToMix(_contextSound));
             else if (id == 3) ChooseSoundCopy(_contextSound);
+            else if (id == 4) _ = Guard(() => OpenSoundLooper(_contextSound.FullPath));
         };
     }
     private void LoadLibraries()
@@ -316,7 +319,7 @@ public partial class Main : Control
             _contextLocation = _contextIsFolder && _library != null ? Paths.Join(_library.Path, tile.Entry.RelativePath) : _contextSound?.FullPath;
             if (_contextLocation == null) return;
             _fileMenu.Clear();
-            if (!_contextIsFolder) { _fileMenu.AddItem("Manage tags…", 0); _fileMenu.AddItem("Add to mix", 1); _fileMenu.AddItem("Copy to…", 3); _fileMenu.AddSeparator(); }
+            if (!_contextIsFolder) { _fileMenu.AddItem("Manage tags…", 0); _fileMenu.AddItem("Add to mix", 1); _fileMenu.AddItem("Sound Looper…", 4); _fileMenu.AddItem("Copy to…", 3); _fileMenu.AddSeparator(); }
             _fileMenu.AddItem(_contextIsFolder ? "Open folder location" : "Open file location", 2);
             _fileMenu.Position = (Vector2I)GetScreenPosition() + (Vector2I)GetGlobalMousePosition(); _fileMenu.Popup();
             return;
@@ -418,7 +421,7 @@ public partial class Main : Control
     private async Task Preview(Sound sound)
     {
         if (_audio == null) throw new InvalidOperationException("Audio tools are unavailable. Run setup first.");
-        StopPreview(); StopMix(false); int version = _previewVersion; _previewLabel.Text = "Loading " + Path.GetFileName(sound.FullPath) + "…";
+        StopLoopPlayback(); StopPreview(); StopMix(false); int version = _previewVersion; _previewLabel.Text = "Loading " + Path.GetFileName(sound.FullPath) + "…";
         PcmSource source;
         try { source = await _audio.LoadAsync(sound.FullPath); }
         catch (Exception) when (version != _previewVersion || _shuttingDown) { return; }
@@ -447,9 +450,9 @@ public partial class Main : Control
     {
         var dialog = new AcceptDialog { Title = title, DialogText = text, DialogAutowrap = true, MinSize = new(460, 160) }; AddChild(dialog); dialog.Confirmed += dialog.QueueFree; dialog.Canceled += dialog.QueueFree; dialog.PopupCentered(new(580, 250));
     }
-    private void Confirm(string title, string text, Action action, string yes = "Confirm", string no = "Cancel")
+    private void Confirm(string title, string text, Action action, string yes = "Confirm", string no = "Cancel", Node? parent = null)
     {
-        var dialog = new ConfirmationDialog { Title = title, DialogText = text, DialogAutowrap = true, OkButtonText = yes, CancelButtonText = no }; AddChild(dialog);
+        var dialog = new ConfirmationDialog { Title = title, DialogText = text, DialogAutowrap = true, OkButtonText = yes, CancelButtonText = no }; (parent ?? this).AddChild(dialog);
         dialog.Confirmed += () => { dialog.QueueFree(); try { action(); } catch (Exception e) { Error(e.Message); } }; dialog.Canceled += dialog.QueueFree; dialog.PopupCentered(new(540, 210));
     }
     private void RestoreLayout()
@@ -559,7 +562,7 @@ public partial class Main : Control
     public override void _Process(double delta)
     {
         if (!_testMode) CaptureWindowPlacement();
-        CheckBrowserScroll(); FillPreview(); FillMix(); ProcessMixerInteraction(delta);
+        CheckBrowserScroll(); FillPreview(); FillMix(); FillLoop(); ProcessMixerInteraction(delta);
         if (_saveErrors.TryDequeue(out string? error)) Error("Could not save application data: " + error);
     }
     public override void _Input(InputEvent @event)
@@ -606,7 +609,7 @@ public partial class Main : Control
     {
         if (@event is not InputEventKey { Pressed: true, Echo: false } key) return;
         if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
-        if (key.Keycode == Key.Space) { _ = Guard(ToggleMixPlayback); GetViewport().SetInputAsHandled(); }
+        if (key.Keycode == Key.Space) { if (_looperPanel.Visible) ToggleLoopPlayback(); else _ = Guard(ToggleMixPlayback); GetViewport().SetInputAsHandled(); }
         if (key.CtrlPressed && key.Keycode == Key.Z) { RestoreHistory(key.ShiftPressed); GetViewport().SetInputAsHandled(); }
     }
     public override void _Notification(int what)
@@ -789,6 +792,77 @@ public partial class Main : Control
         Check(_fileMenu.GetItemIndex(0) >= 0 && _fileMenu.GetItemIndex(1) >= 0 && _fileMenu.GetItemText(_fileMenu.GetItemIndex(2)) == "Open file location", "file context menu actions");
         VerifyFileManagerAction(file.Entry.Sound!.FullPath, false); _fileMenu.Hide();
         await Preview(file.Entry.Sound!); Check(_previewSource != null, "preview decoding"); StopPreview();
+        await OpenSoundLooper(file.Entry.Sound!.FullPath);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        var lane = _loopLane;
+        void DragLoopPoint(Vector2 from, Vector2 to)
+        {
+            lane._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = from });
+            lane._GuiInput(new InputEventMouseMotion { Position = to, ButtonMask = MouseButtonMask.Left });
+            lane._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = to });
+        }
+        long length = _loopSource!.Frames;
+        DragLoopPoint(lane.Point(0, false), lane.Point(length / 4, false));
+        DragLoopPoint(lane.Point(length, false), lane.Point(length * 3 / 4, false));
+        DragLoopPoint(lane.Point(_loop!.End - _loop.Crossfade, true), lane.Point(length * 5 / 8, true));
+        Check(_looperPanel.IsVisibleInTree() && !_mixPanel.Visible && _loopPlayer.Playing && lane.Peaks.Length > 0, "waveform tray playback");
+        Check(Math.Abs(_loop.Start - length / 4) <= 1 && Math.Abs(_loop.End - length * 3 / 4) <= 1 && Math.Abs(_loop.Crossfade - length / 8) <= 2, "dragging waveform loop markers");
+        Check(lane._CanDropData(Vector2.Zero, file.MixDragData()), "looper accepts library drops");
+        string? captureLoop = OS.GetCmdlineUserArgs().FirstOrDefault(arg => arg.StartsWith("--capture-looper="));
+        if (captureLoop != null)
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            GetViewport().GetTexture().GetImage().SavePng(captureLoop["--capture-looper=".Length..]);
+        }
+        long fadeLength = _loop.Crossfade;
+        var midpoint = lane.EasingPoint;
+        DragLoopPoint(midpoint, midpoint + new Vector2(12, -16));
+        Check(_loop.MidpointGain > .5 && _loop.Crossfade == fadeLength && _loopPlayer.Playing, "drag easing while previewing");
+        double gain = _loop.MidpointGain;
+        DragLoopPoint(lane.Point(_loop.End - fadeLength, true), lane.Point(_loop.End, true));
+        Check(_loop.Crossfade == 0 && _loop.MidpointGain == gain, "collapse crossfade while retaining easing");
+        DragLoopPoint(lane.Point(_loop.End, true), lane.Point(_loop.End - fadeLength, true));
+        Check(Math.Abs(_loop.Crossfade - fadeLength) <= 1 && _loop.MidpointGain == gain, "drag crossfade length from zero");
+        lane._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, DoubleClick = true, Position = lane.EasingPoint });
+        Check(_loop.MidpointGain == .5, "restore linear easing");
+        DragLoopPoint(lane.ExportPoint(_loop.ExportStart), lane.ExportPoint(length / 2));
+        Check(Math.Abs(_loop.ExportStart - length / 2) <= 1 && _loopPlayer.Playing && _loop.Crossfade == fadeLength, "drag export start during playback");
+        _exportStartInput.Value = _loop.Start / (double)PcmSource.SampleRate;
+        Check(_loop.ExportStart == _loop.Start && _loop.SourceFrameAt(0) == _loop.Start, "numeric export start inside crossfade");
+        var editedLoop = _loop;
+        void ClickChannel(long frame)
+        {
+            var point = new Vector2(lane.Point(frame, false).X, 30);
+            lane._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = point });
+            lane._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = point });
+            Check(_loopPlayer.Playing && lane.Playhead is long heard && Math.Abs(heard - frame) <= 1 && _loop == editedLoop,
+                "channel click auditions the selected source frame and preserves the export");
+        }
+        StopLoopPlayback();
+        ClickChannel(length / 2);
+        Check(lane.OverlapPlayhead == null, "single playhead outside the crossfade");
+        ClickChannel(_loop.End - _loop.Crossfade / 2);
+        Check(lane.OverlapPlayhead == lane.Playhead - _loop.Frames, "tail seek shows the corresponding head playhead");
+        ClickChannel(_loop.Start + _loop.Crossfade / 2);
+        Check(lane.OverlapPlayhead == lane.Playhead + _loop.Frames, "head seek shows the corresponding tail playhead");
+        ClickChannel(length / 8);
+        Check(lane.OverlapPlayhead == null, "source preview clears the overlap playhead");
+        ClickChannel(length * 7 / 8);
+        _mixPanel.Show();
+        Check(!_looperPanel.Visible && !_loopPlayer.Playing, "opening mixer stops the loop");
+        ToggleLooperTray();
+        Check(_looperPanel.Visible && !_mixPanel.Visible && _loop == editedLoop, "returning to looper preserves edits");
+        file.ForceDrag(file.MixDragData(), Skin.Label(file.Entry.Name));
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Check(!_mixPanel.Visible && _looperPanel.Visible, "library drag keeps looper open");
+        GetViewport().GuiCancelDrag();
+        lane._DropData(Vector2.Zero, file.MixDragData());
+        var loadTimeout = DateTime.UtcNow.AddSeconds(5);
+        while (!_loopPlayer.Playing && DateTime.UtcNow < loadTimeout)
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Check(_loopPlayer.Playing && _loop?.Start == 0 && _loop.End == length, "dropping a sound loads and previews it");
+        _looperPanel.Hide();
+        Check(!_loopPlayer.Playing, "closing tray stops preview");
         ShowTags(file.Entry.Sound); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         var tagsWindow = GetChildren().OfType<Window>().First(w => w is not PopupMenu);
         var tagName = tagsWindow.FindChildren("*", "LineEdit", true, false).OfType<LineEdit>().First(t => t.PlaceholderText == "New tag name");

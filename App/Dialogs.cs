@@ -9,14 +9,14 @@ public partial class Main
     private const string LastExportDirectory = "last_export_directory";
     private readonly Dictionary<string, string> _saveDirectories = new();
 
-    private FileDialog CreateSaveDialog(string title, string fileName, string setting, string? fallback = null)
+    private FileDialog CreateSaveDialog(string title, string fileName, string setting, string? fallback = null, Node? parent = null)
     {
         var dialog = new FileDialog
         {
             FileMode = FileDialog.FileModeEnum.SaveFile, Access = FileDialog.AccessEnum.Filesystem,
             Title = title, UseNativeDialog = true
         };
-        AddChild(dialog);
+        (parent ?? this).AddChild(dialog);
         string? directory = _saveDirectories.GetValueOrDefault(setting) ?? _catalog.GetSetting(setting);
         if (directory != null && Directory.Exists(directory)) dialog.CurrentDir = directory;
         else if (fallback != null && Directory.Exists(fallback)) dialog.CurrentDir = fallback;
@@ -43,12 +43,12 @@ public partial class Main
         EnqueuePersistence(() => _catalog.SetSetting(setting, directory));
     }
 
-    private void SaveToChosenPath(string chosen, string target, Action<bool> save)
+    private void SaveToChosenPath(string chosen, string target, Action<bool> save, Node? parent = null)
     {
         bool exists = File.Exists(target);
         // If adding or changing an extension changes the path, the picker only checked the original name.
         if (exists && !string.Equals(Path.GetFullPath(chosen), Path.GetFullPath(target), Paths.Comparison))
-            Confirm("Replace existing file?", "Replace this file?\n\n" + target, () => save(true), "Replace");
+            Confirm("Replace existing file?", "Replace this file?\n\n" + target, () => save(true), "Replace", parent: parent);
         else save(exists);
     }
 

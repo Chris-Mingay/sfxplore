@@ -16,7 +16,7 @@ To build first, use `scripts/run.ps1 -Build`. For a standalone Windows build, ru
 
 ## Fresh checkout
 
-Install Godot **4.7.2 .NET**, the **.NET 8 SDK** (8.0.413 or a later 8.0 patch), and Python 3 for fetching export templates. The SDK version is recorded in `global.json`.
+Install Godot **4.7.2 .NET**, a stable **.NET SDK** version **8.0.413 or later**, and Python 3 for fetching export templates. The project targets .NET 8. For editor and command-line builds, `global.json` selects the newest compatible stable SDK installed on the machine.
 
 On Windows, stage the Godot SDK packages and FFmpeg/FFprobe from local installations:
 
@@ -32,6 +32,8 @@ python scripts/fetch_templates.py windows
 On Linux/macOS, `scripts/ci_build.py` automates editor/SDK/template preparation, build, tests, export, and audio-tool bundling. It needs `dotnet`, Python, and FFmpeg/FFprobe on PATH, plus `ldd` on Linux or Xcode command-line tools on macOS. Linux packages target the build machine's glibc baseline; CI builds on Ubuntu 22.04. Mac packages are produced separately for Intel and Apple Silicon. CI configuration is in `.github/workflows/build.yml`.
 
 ## Using the app
+
+Open the **Sound Looper** tray and drop a library sound onto its waveform, or right-click a sound and choose **Sound Looper**. Left-click the waveform to preview immediately from that point. A click outside the trim plays the surrounding audio once before looping resumes. Drag the blue flags to trim the loop. Drag the orange circle left to lengthen the crossfade or right to shorten it. Drag the **Easing** diamond up to bring the beginning of the loop in earlier, or down to bring it in later. Double-click the diamond to restore a linear crossfade. All three edits update during playback. For precise edits, enter times in seconds below the waveform. The crossfade overlaps the tail with the beginning, shortening each cycle by the displayed crossfade time. Click or drag the green **Export start** marker, or enter its time in seconds, to choose where playback and the saved file begin. A marker inside the crossfade starts on the blend at that point. Choose **Export WAV** or **Export OGG** to save one full cycle.
 
 - **Libraries:** add a folder, then choose **Scan now** or **Later**. Scans include nested and hidden folders and WAV/OGG/MP3 files. Directory links are skipped. Identical or nested libraries, including linked aliases, are rejected.
 - **Rescans:** add new records, refresh changed paths, and hide missing sounds. The browser stays in the library's folder grid after scanning. A report lists added/removed/changed files and errors; choose **Browse newly added sounds** for the explicit flat results view, or **Browse library folders** to return to folders. Earlier reports remain in **Scan history**. Offline folders and unreadable subtrees retain their catalog records.
