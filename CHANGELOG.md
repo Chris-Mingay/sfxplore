@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.3.2
+
+- Fix a CI failure when FFmpeg decodes an exported OGG loop with trailing Vorbis padding. The test checks the exact duration stored in the file and verifies the audio across the full loop.
+
 ## 0.3.1
 
 - Synchronize the Godot project and desktop export versions for the Sound Looper release.

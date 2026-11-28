@@ -149,7 +149,7 @@ public sealed class AudioLibrary : IDisposable
         {
             // Float samples preserve mix precision; normalize old FFmpeg's extensible header below.
             var args = new List<string> { "-v", "error", "-y", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "pipe:0", "-c:a", ogg ? "libvorbis" : "pcm_f32le", ogg ? "-q:a" : "-rf64", ogg ? "6" : "auto" };
-            // Give the Vorbis priming packet its own page so even short loops decode to their exact length.
+            // Give the Vorbis priming packet its own page for short loops.
             if (ogg && loopExport) args.AddRange(new[] { "-page_duration", "1" });
             args.AddRange(new[] { "-f", ogg ? "ogg" : "wav", temp });
             using var p = Start(Ffmpeg, args, true);

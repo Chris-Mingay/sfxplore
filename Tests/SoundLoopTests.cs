@@ -83,7 +83,21 @@ public class SoundLoopTests
             string output = Path.Combine(workspace.Root, ogg ? "loop.ogg" : "loop.wav");
             await audio.ExportLoopAsync(loop, path, output, ogg, default);
             var decoded = await audio.LoadAsync(output);
-            Assert.Equal(loop.Frames, decoded.Frames);
+            if (ogg)
+            {
+                // Vorbis records the exact cycle length, but some FFmpeg decoders emit trailing padding.
+                using var probe = AudioLibrary.Start(audio.Ffprobe, new[] {
+                    "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=duration_ts",
+                    "-of", "default=noprint_wrappers=1:nokey=1", output
+                });
+                string duration = await probe.StandardOutput.ReadToEndAsync();
+                await probe.WaitForExitAsync();
+                Assert.Equal(0, probe.ExitCode);
+                Assert.Equal(loop.Frames.ToString(System.Globalization.CultureInfo.InvariantCulture), duration.Trim());
+                Assert.InRange(decoded.Frames, loop.Frames, loop.Frames + 2048);
+            }
+            else
+                Assert.Equal(loop.Frames, decoded.Frames);
             for (int i = 0; i < expected.Length; i++)
                 Assert.InRange(Math.Abs(decoded.Sample(i / 2, i % 2) - expected[i]), 0, ogg ? .05f : .000001f);
         }
