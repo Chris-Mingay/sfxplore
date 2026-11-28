@@ -214,6 +214,11 @@ public partial class Main
         long entry = _outsideLoopFrame.HasValue ? _loop.Start : frame;
         _loopCursor = _loop.CursorAt(entry);
         _previewOverlapHead = entry < _loop.Start + _loop.Crossfade;
+        // Show the seek immediately, even if the generator cannot accept its first block yet.
+        (_loopLane.Playhead, _loopLane.OverlapPlayhead) = _outsideLoopFrame.HasValue
+            ? (frame, (long?)null)
+            : _loop.PlayheadsAt(_loopCursor, _previewOverlapHead);
+        _loopLane.QueueRedraw();
         _loopPlayer.Play();
         _queuedLoopBlocks.Clear();
         _pushedLoopFrames = 0;
@@ -228,7 +233,7 @@ public partial class Main
         var playback = (AudioStreamGeneratorPlayback)_loopPlayer.GetStreamPlayback();
         int count = playback.GetFramesAvailable();
         if (count == 0) return;
-        long playingFrame = _pushedLoopFrames - (_loopBufferCapacity - count);
+        long playingFrame = Math.Clamp(_pushedLoopFrames - (_loopBufferCapacity - count), 0, _pushedLoopFrames);
         var frames = new Vector2[count];
         int prefix = 0;
         long? nextOutside = null;

@@ -836,7 +836,7 @@ public partial class Main : Control
             lane._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = point });
             lane._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = point });
             Check(_loopPlayer.Playing && lane.Playhead is long heard && Math.Abs(heard - frame) <= 1 && _loop == editedLoop,
-                "channel click auditions the selected source frame and preserves the export");
+                $"channel click at {frame}: playhead={lane.Playhead}, playing={_loopPlayer.Playing}, export preserved={_loop == editedLoop}");
         }
         StopLoopPlayback();
         ClickChannel(length / 2);

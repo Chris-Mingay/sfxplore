@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.3.3
+
+- Show the Sound Looper playhead at the clicked frame immediately, even while the audio buffer is starting up.
+
 ## 0.3.2
 
 - Fix a CI failure when FFmpeg decodes an exported OGG loop with trailing Vorbis padding. The test checks the exact duration stored in the file and verifies the audio across the full loop.
