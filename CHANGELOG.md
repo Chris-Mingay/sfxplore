@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.3.1
+
+- Synchronize the Godot project and desktop export versions for the Sound Looper release.
+
 ## 0.3.0
 
 - Create loops from library sounds in the Sound Looper. Preview from any point on the waveform and adjust the trim points, crossfade length, and easing during playback.
